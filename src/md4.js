@@ -1,5 +1,5 @@
 /**
- * md v4.2.1 - a markdown streaming parser
+ * md v4.2.2 - a markdown streaming parser
  * Copyright (c) 2025-2026, Alphons van der Heijden
  * https://git.heijden.com/alphons/MarkdownStreamer.git
  */
@@ -109,11 +109,15 @@ class MarkdownStreamer {
   // <u> (underline) instead, since Markdown has no standard underline
   // syntax otherwise; set this to true to opt into the spec-compliant
   // <strong> behavior for "__" (e.g. for CommonMark conformance testing).
+  // opts.unsafeHtml (default false): raw HTML is sanitized (see "Raw HTML safety"
+  // at the top). Set this to true ONLY for trusted input or CommonMark
+  // conformance testing: the spec requires <script>/<style> to pass through.
   constructor(rootEl, opts = {}) {
     rootEl.innerHTML = '';
     this.root = rootEl;
     this.dom  = new DomStack(rootEl);
     this.commonMarkStrict = !!opts.commonMarkStrict;
+    this.unsafeHtml = opts.unsafeHtml === true;
 
     this.linePos = 0; this.lineIndent = 0; this.leadingWsChars = 0; this.blockDecided = false;
     this.pending = ''; this.lastBlockEl = null; this.lineStart = true;
@@ -2697,7 +2701,7 @@ class MarkdownStreamer {
     try {
       const template = document.createElement('template');
       template.innerHTML = raw;
-      mdSanitizeTree(template.content);
+      if (!this.unsafeHtml) mdSanitizeTree(template.content);
       while (template.content.firstChild) this.dom.current.appendChild(template.content.firstChild);
     } catch (e) { this.appendToTextNode(raw); }
     this.textNode = null;
@@ -2735,9 +2739,9 @@ class MarkdownStreamer {
         const doc = new DOMParser().parseFromString('<' + body + '></' + tagName + '>', 'text/html');
         const src = doc.body.querySelector(tagName);
         // An unsafe element is shown as literal text instead (the catch below falls through to that).
-        if (UNSAFE_TAGS.has(tagName.toUpperCase())) throw new Error('unsafe element');
+        if (!this.unsafeHtml && UNSAFE_TAGS.has(tagName.toUpperCase())) throw new Error('unsafe element');
         const el = document.createElement(tagName);
-        if (src) for (const attr of src.attributes) { if (mdIsSafeAttr(tagName, attr.name, attr.value)) el.setAttribute(attr.name, attr.value); }
+        if (src) for (const attr of src.attributes) { if (this.unsafeHtml || mdIsSafeAttr(tagName, attr.name, attr.value)) el.setAttribute(attr.name, attr.value); }
         this.dom.current.appendChild(el);
         this.textNode = null;
         if (!selfClosing) this.dom.current = el;
@@ -4666,7 +4670,7 @@ class MarkdownStreamer {
         tagRaw = tagRaw.replace(/^(<[^>]*>)/, '$1\n');
       }
       template.innerHTML = this.rawHtmlEndMode === 'tag' ? tagRaw : raw.trim();
-      mdSanitizeTree(template.content);
+      if (!this.unsafeHtml) mdSanitizeTree(template.content);
       if (template.content.childNodes.length === 0) {
         // Truly nothing survived parsing at all (not even a leftover text
         // node) — e.g. raw was only a stray closing tag with nothing

@@ -1,12 +1,12 @@
 # MarkdownStreamer
 
-![Version](https://img.shields.io/badge/version-4.2.1-blue)
+![Version](https://img.shields.io/badge/version-4.2.2-blue)
 ![Regression tests](https://img.shields.io/badge/regression%20tests-189%2F189-brightgreen)
 ![CommonMark conformance](https://img.shields.io/badge/CommonMark-652%2F652%20(100%25)-brightgreen)
 
 A lightweight, streaming Markdown parser that renders directly into the DOM — character by character, in real time. No dependencies, no build step.
 
-> **Version:** md v4.2.1
+> **Version:** md v4.2.2
 > **Author:** Alphons van der Heijden
 
 Badges are updated by hand from `tests/run/regression.js` and `tests/run/commonmark-report.js` — run both after any parser change and refresh the numbers above.
@@ -339,6 +339,8 @@ Abbreviations are automatically wrapped in `<abbr title="...">` throughout the d
 ### Raw HTML
 
 Raw HTML is sanitized before it reaches the page: `on*` event handlers, `style` and `srcdoc` attributes are removed, `javascript:`/`vbscript:` URLs (and `data:` URLs other than small images) are refused, and `script`, `iframe`, `object`, `embed`, `style`, `form`, `svg`, `math`, `template`, `meta`, `link` and `base` elements are dropped.
+
+The sanitizer is on by default. For trusted input only (or CommonMark conformance testing, which requires raw `<script>`/`<style>` to pass through), pass `{ unsafeHtml: true }` to the constructor.
 
 Other block-level HTML elements are passed through:
 

@@ -36,7 +36,7 @@ let shown = 0;
 for (const c of cases) {
   if (c.section !== section) continue;
   let actual; let error = null;
-  try { actual = render(c.markdown, { commonMarkStrict: true }); } catch (err) { actual = ''; error = err; }
+  try { actual = render(c.markdown, { commonMarkStrict: true, unsafeHtml: true }); } catch (err) { actual = ''; error = err; }
   const pass = !error && normalize(actual) === normalize(c.html);
   if (pass) continue;
   shown++;

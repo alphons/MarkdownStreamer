@@ -939,6 +939,13 @@ test('an HTML block tag name immediately followed by a newline (">" on a later l
   assert.match(html, /<p>okay<\/p>/);
 });
 
+test('sanitizer is on by default and only off with an explicit unsafeHtml: true', () => {
+  assert.doesNotMatch(render('<script>x</script>\n'), /<script/i);
+  assert.doesNotMatch(render('<script>x</script>\n', { unsafeHtml: false }), /<script/i);
+  assert.doesNotMatch(render('<script>x</script>\n', { unsafeHtml: 'true' }), /<script/i);
+  assert.match(render('<script>x</script>\n', { unsafeHtml: true }), /<script>x<\/script>/);
+});
+
 test('sanitizer: event handlers, script tags and javascript: URLs from raw HTML are removed', () => {
   assert.doesNotMatch(render('<img src=x onerror="alert(1)">\n'), /onerror/i);
   assert.doesNotMatch(render('<script>alert(1)</script>\n'), /<script/i);

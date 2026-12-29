@@ -13,6 +13,8 @@
 // (the CommonMark-mandated meaning) rather than md4.js's default <u>
 // (underline) — an intentional, documented deviation the tool keeps by
 // default in normal use (see the constructor's opts.commonMarkStrict).
+// and with { unsafeHtml: true }: the spec requires raw <script>/<style> to pass through,
+// which the default sanitizer (on in normal use) deliberately blocks.
 const { render } = require('./render');
 const cases = require('./commonmark-spec.json');
 const { JSDOM } = require('jsdom');
@@ -100,7 +102,7 @@ for (const c of cases) {
   let actual;
   let error = null;
   try {
-    actual = render(c.markdown, { commonMarkStrict: true });
+    actual = render(c.markdown, { commonMarkStrict: true, unsafeHtml: true });
   } catch (err) {
     actual = '';
     error = err;
