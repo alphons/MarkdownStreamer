@@ -1,5 +1,5 @@
 /**
- * md v4.2.0 - a markdown streaming parser
+ * md v4.2.1 - a markdown streaming parser
  * Copyright (c) 2025-2026, Alphons van der Heijden
  * https://git.heijden.com/alphons/MarkdownStreamer.git
  */
@@ -26,6 +26,40 @@ const VOID_TAGS = new Set(['area','base','br','col','embed','hr','img','input','
 // dom.current is still logically inside an open paragraph/list-item/
 // definition's content.
 const BLOCK_LEVEL_TAGNAMES = new Set([...HTML_BLOCK6_TAGS, ...HTML_BLOCK1_TAGS].map(t => t.toUpperCase()));
+
+// ─── Raw HTML safety ──────────────────────────────────────────────────────────
+// Rendered markdown comes from other users (issues, comments, READMEs), so raw HTML in it must never run script.
+// Whatever the parser produces from raw HTML goes through this filter BEFORE it is attached to the live page:
+// unsafe elements are dropped, event-handler/style attributes are removed and script-capable URLs are refused.
+const UNSAFE_TAGS = new Set(['SCRIPT','IFRAME','OBJECT','EMBED','FRAME','FRAMESET','APPLET','META','LINK','BASE','STYLE','FORM','SVG','MATH','TEMPLATE','NOSCRIPT']);
+const URL_ATTRS = new Set(['href','src','xlink:href','action','formaction','data','poster','background','cite','ping','srcset']);
+
+// True if a URL would run script (javascript:, vbscript:) or is a data: URL other than a small image. Browsers ignore
+// whitespace and control characters inside the scheme ("java\tscript:"), so those are removed before testing.
+function mdIsUnsafeUrl(value, allowDataImage) {
+  const v = String(value).replace(/[\u0000-\u0020\u007f-\u009f]+/g, '').toLowerCase();
+  if (v.startsWith('javascript:') || v.startsWith('vbscript:')) return true;
+  if (v.startsWith('data:')) return !(allowDataImage && /^data:image\/(png|gif|jpe?g|webp);/.test(v));
+  return false;
+}
+
+function mdIsSafeAttr(tagName, name, value) {
+  const n = String(name).toLowerCase();
+  if (n.startsWith('on') || n === 'style' || n === 'srcdoc') return false;
+  if (URL_ATTRS.has(n)) return !mdIsUnsafeUrl(value, n === 'src' && String(tagName).toUpperCase() === 'IMG');
+  return true;
+}
+
+// Cleans a parsed (still inert) tree in place.
+function mdSanitizeTree(root) {
+  root.querySelectorAll('*').forEach(el => {
+    if (!el.isConnected && !root.contains(el)) return;
+    if (UNSAFE_TAGS.has(el.tagName.toUpperCase())) { el.remove(); return; }
+    for (const attr of Array.from(el.attributes)) {
+      if (!mdIsSafeAttr(el.tagName, attr.name, attr.value)) el.removeAttribute(attr.name);
+    }
+  });
+}
 
 // ─── DomStack ─────────────────────────────────────────────────────────────────
 class DomStack {
@@ -2663,6 +2697,7 @@ class MarkdownStreamer {
     try {
       const template = document.createElement('template');
       template.innerHTML = raw;
+      mdSanitizeTree(template.content);
       while (template.content.firstChild) this.dom.current.appendChild(template.content.firstChild);
     } catch (e) { this.appendToTextNode(raw); }
     this.textNode = null;
@@ -2699,8 +2734,10 @@ class MarkdownStreamer {
       try {
         const doc = new DOMParser().parseFromString('<' + body + '></' + tagName + '>', 'text/html');
         const src = doc.body.querySelector(tagName);
+        // An unsafe element is shown as literal text instead (the catch below falls through to that).
+        if (UNSAFE_TAGS.has(tagName.toUpperCase())) throw new Error('unsafe element');
         const el = document.createElement(tagName);
-        if (src) for (const attr of src.attributes) el.setAttribute(attr.name, attr.value);
+        if (src) for (const attr of src.attributes) { if (mdIsSafeAttr(tagName, attr.name, attr.value)) el.setAttribute(attr.name, attr.value); }
         this.dom.current.appendChild(el);
         this.textNode = null;
         if (!selfClosing) this.dom.current = el;
@@ -4629,6 +4666,7 @@ class MarkdownStreamer {
         tagRaw = tagRaw.replace(/^(<[^>]*>)/, '$1\n');
       }
       template.innerHTML = this.rawHtmlEndMode === 'tag' ? tagRaw : raw.trim();
+      mdSanitizeTree(template.content);
       if (template.content.childNodes.length === 0) {
         // Truly nothing survived parsing at all (not even a leftover text
         // node) — e.g. raw was only a stray closing tag with nothing

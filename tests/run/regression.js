@@ -565,8 +565,9 @@ test('a block can start with a bare closing tag', () => {
 });
 
 test('type 1 (script/pre/style/textarea) still requires a matching closing tag, not a blank line', () => {
-  const html = render('<script>\nvar x = 1;\n\nvar y = 2;\n</script>\n');
-  assert.match(html, /<script>[\s\S]*var y = 2;[\s\S]*<\/script>/, 'the blank line inside must NOT end the block early');
+  // <pre> is used because <script> is removed by the raw-HTML sanitizer (see the sanitizer tests).
+  const html = render('<pre>\nvar x = 1;\n\nvar y = 2;\n</pre>\n');
+  assert.match(html, /<pre>[\s\S]*var y = 2;[\s\S]*<\/pre>/, 'the blank line inside must NOT end the block early');
 });
 
 test('an HTML comment inside a paragraph does not vanish (processing-instruction/declaration types)', () => {
@@ -932,8 +933,16 @@ test('of two duplicate reference definitions, the first one wins', () => {
 
 test('an HTML block tag name immediately followed by a newline (">" on a later line) is still recognized', () => {
   const html = render('<style\n  type="text/css">\nh1 {color:red;}\n\np {color:blue;}\n</style>\nokay\n');
-  assert.match(html, /<style\s+type="text\/css">/);
+  // <style> is dropped by the raw-HTML sanitizer (CSS injection); the block is still recognized, so nothing leaks.
+  assert.doesNotMatch(html, /<style/i);
+  assert.doesNotMatch(html, /color:red/);
   assert.match(html, /<p>okay<\/p>/);
+});
+
+test('sanitizer: event handlers, script tags and javascript: URLs from raw HTML are removed', () => {
+  assert.doesNotMatch(render('<img src=x onerror="alert(1)">\n'), /onerror/i);
+  assert.doesNotMatch(render('<script>alert(1)</script>\n'), /<script/i);
+  assert.doesNotMatch(render('<a href="java\tscript:alert(1)">x</a>\n'), /javascript:/i);
 });
 
 test('list-relative indented code correctly ends when a later block is less indented than the code needs', () => {
